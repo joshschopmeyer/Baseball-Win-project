@@ -1,0 +1,357 @@
+---
+title: "Project 2"
+author: "Josh Schopmeyer"
+date: "2026-02-27"
+output: html_document
+---
+  
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+This linear regression with subset selection analysis will investigate Major League Baseball team data from the 1962 to 2012 MLB seasons. Each individual season for a team is analyzed independently in the data set, and are not all clumped together for the singular team. In this analysis, wins will be attemped to be modeled using linear regression with subset selection in R studio, utilizing a multitude of independent variables and predictors to identify the strongest model. 
+
+This data set was created by 'Wesduckett' and can be found on Kaggle through the link below:
+  https://www.kaggle.com/datasets/wduckett/moneyball-mlb-stats-19622012
+```{r}
+
+setwd("C:/Users/joshs/OneDrive/Documents")
+
+baseball = read.csv("baseball1.csv")
+
+names(baseball)
+str(baseball)
+dim(baseball)
+
+baseball = na.omit(baseball)
+sum(is.na(baseball))
+
+```  
+
+We first will analyze the data set that we are working with in this analysis. There are 13 different variables in the data set, where "wins" attempted to be modeled using subset selection of the other variables available in the data set. There are a total of 1,232 observations in the data set, which accounts for the 30 teams across the 50 years of season data that the data set contains. We can additionally clean up the data by removing null values. This cuts out a decent portion of the earlier seasons in the data set due to lack of statistics but will ultimately work towards making the model stronger.
+```{r}
+
+library(leaps)
+```
+
+We also install and run packages "Leaps" in order to use the subset function for our selection of model components.
+
+The data set we are utilizing contains a few variables that will have no correlation to wins, such as team, as every team plays in every year, and ones that will lead to heavy multicollinearity, such as the "playoff" variable, which will correlate so strongly to wins that it will make every other variable in the model prone to high variability. Given this, I will be excluding a few variables from the data set when testing the model, and will instead only use 10 of the 13 variables when running subset selection. Including the 3 variables I excluded will likely just make the model over-complex and including them would be redundant. From the remaining 10 variables, we'll take the best subset of each subset up to 7. The * next to each variable indicates if it is included in each subset or not.   
+```{r}
+
+model = regsubsets(
+  W ~ League + Year + RS + RA + OBP + SLG + BA + G
+  + OOBP + OSLG,
+  data = baseball,
+  nvmax = 7)
+
+summary(model)
+model_summary = summary(model)
+names(model_summary)
+
+```
+
+We then view the best subset for each size up to 7 using summary(). According to the selection algorithm, the best subset of 7 variables includes Year, Runs Scored (RS), Runs Allowed (RA), OBP, SLG, BA, and OOBP.
+```{r}
+
+plot(model_summary$adjr2,
+     xlab = "Number of Predictors",
+     ylab = "Adjusted R-Squared",
+     pch = 18)
+
+model_summary$adjr2
+```
+
+We can further evaluate each of the subsets created by evaluating each adjusted r-squared. When plotting adjusted R-squared for each number of predictors, the curve is very level across the 2 to 7 predictor models, suggesting there is minute differences in predictive performance once 2 key predictors are added. We cannot determine the best course of action to balance the bias-variance phenomenon that is present yet.
+```{r}
+
+plot(model_summary$bic,
+     xlab = "Number Of Predictors",
+     ylab = "BIC",
+     pch = 18)
+
+model_summary$bic
+
+which.min(model_summary$bic)
+
+```
+
+Bayesian information criterion (BIC) can also be used to evaluate the 7 models. The lowest BIC is at the model with 4 predictors, as shown on the plot, while it marginally rises at it reaches the 6 and 7 predictor models. This indicates that the best model to balance the trade-off between bias and variance is the model with 4 predictors.
+
+```{r}
+model_summary$which[4,]
+```
+
+Now that it's been determined that the 4-predictor model is the most optimal for leveling the bias-variance trade-off which also having a strong model, we need to determine which 4 variables are utilized in the model. These are found to be "Runs Scored (RS)", "Runs Allowed (RA)", "SLG" and "OOBP". These variables make sense as strong predictors when modeling wins across Major League Baseball seasons, as runs scored and runs allowed simply measure how much a baseball team is scoring and how much a baseball team is allowing the other team to score, while SLG measures a team's ability to hit for power, and OOBP measures a team's ability to limit the opposing team from reaching base, both key aspects of winning baseball games
+
+The chosen model is officially Y = β0 + β1 RS + β2 RA + β3 SLG + β4 OOBP. We can then find the coefficients for each of the variables and find the official fitted 4-predictor model for predicting Major League Baseball wins to be Y = 97.5 + 0.08536(RS) - 0.08713(RA) + 44.28(SLG) - 101.7(OOBP).
+```{r}
+final_model = lm(W ~ RS + RA + OOBP + SLG, data = baseball)
+summary(final_model)
+
+```
+
+As further confirmation that the chosen model is sufficient, we should evaluate the summary statistics to get a better understanding of its usefulness. Each individual coefficient passes the T-test with a significance level of 0.05, meaning runs scored, runs allowed, SLG and OOBP are all statistically significant to the model when combined in the multi-variable model. The model produces a strong adjusted r-squared of .8888, meaning that 88.88% of the variance in Major League Baseballs wins can be explained by runs scored, runs allowed, SLG, and OOBP. The p-value is essentially zero, giving us a statistically significant model overall as well. 
+```{r}
+model_summary$which[7,]
+
+```
+
+To further explore and show bias-variance phenomenon, we can look at models of larger and smaller subsets to emphasize what happens when either bias or variance becomes too one sided in modeling. As previously analyzed, the models with more predictors returned essentially the same adjusted r-squared. We'll take the best model of 7 predictors to explain why choosing this as the most optimal model to predict wins would not have been a good idea. As we can see, it includes "Year" , "BA", and "OBP" to the model with the 4 other established predictors.
+```{r}
+
+seven_model = lm(W ~ RA + Year + OOBP + BA + OBP + SLG + RS, data = baseball)
+summary(seven_model)
+```
+
+When looking at the model summary, it becomes apparent that adding in these 3 new predictors makes the model much more unstable, or more complex. This is the high variance end of the bias-variance phenomenon, where the model is over fit with predictors that do not contribute to the overall model and just makes it more sensitive to noise. This can be seen when looking at individual p-values of each of the coefficients in the model. While in the previous model, each of the 4 coefficients was statistically significant with a significance level of 0.05, Year and BA are all not statistically significant in the 7-predictor model. These predictors are just noise in the model and do not lead to any predictive gain. 
+```{r}
+model_summary$which[1,]
+
+one_model = lm(W ~ RA, data = baseball)
+summary(one_model)
+
+```
+
+On the other round, running a simple, one predictor model shows what happens when a model is too high in bias. With only one predictor, the model can only make assumptions based off on the single predictor, and therefore makes strong assumptions while missing other important pieces of the puzzle. This leads to an oversimplified model that may be statistically significant, as it is in this case, but with a much lower predictive power than the larger predictor models. There is little to no flexibility when utilizing limited predictors. 
+
+As shown from the previous summary statistics and BIC, the 4-predictor model is the most adequate model to moderate bias and variance at the same time.
+```{r}
+predicted = predict(final_model)
+residuals = baseball$W - predicted
+
+plot(baseball$W, predicted,
+     xlab = "Actual Wins",
+     ylab = "Predicted Wins",
+     main = "Actual vs Predicted Wins")
+
+abline(0, 1, col = "orange", lwd = 3)
+
+```
+
+The final model can be further evaluated when comparing actual wins to the predicted wins from the 4-predictor model. Given the high adjusted r-squared, it shouldn't be a surprise that the actual versus predicted plot shows that most data points lie close the line, meaning there is a strong agreement between predicted and actual wins, meaning good predictive accuracy for the model.
+```{r}
+
+plot(predicted, residuals,
+     xlab = "Fitted Values",
+     ylab = "Residuals",
+     main = "Residuals vs Fitted Values")
+
+abline(h = 0, lty = 2, col = "darkblue")
+
+```
+
+The residual versus fitted values plot is used to show that there is no clear or systematic pattern in the residuals of the observations. Therefore, linearity is satisfied for the model and can be determined strong enough to use. 
+```{r}
+rmse_subset = sqrt(mean(residuals^2))
+rmse_subset
+```
+
+The root mean square error or RMSE of the final 3-predictor model is 3.859, meaning that the model's predictions differ from actual wins by roughly 3.859 wins on average. This is a relatively small value in terms of wins for MLB seasons, given there are 162 games taking place across a given season, therefore validating the model's adequacy.
+
+Overall, it is apparent that the 4-variable model with coefficients RS, RA, SLG and OOBP is an adequate model to predict wins for a Major League Baseball team. This model was found utilizing linear regression with subset selection to minimize a high amount of bias or variance in the model.
+
+
+```{r}
+
+library(glmnet)
+library(ISLR)
+```
+
+**Next, we'll utilize ridge regression to attempt to find the strongest model for predicting Major League Baseball team wins.**
+
+I assume that ridge regression will helpful in this estimation, as many statistics in this data set may be correlated to each other. 
+```{r}
+
+set.seed(1234)
+
+train_index = sample(1:nrow(baseball), size = 0.7 * nrow(baseball))
+train_data = baseball[train_index, ]
+test_data = baseball[-train_index, ]
+
+```
+
+We'll split our team data into train data and test data, where 70% of the teams in the data set are selected as training observations, and remaining 30% will be used as test observations to evaluate the prediction accuracy of the fitted model.
+```{r}
+
+x_train = model.matrix(W ~ League + Year + RS + RA + OBP + SLG + BA + G + OOBP + OSLG, data=train_data)[,-1]
+y_train = train_data$W
+
+x_test = model.matrix(W ~ League + Year + RS + RA + OBP + SLG + BA + G + OOBP + OSLG, data=test_data)[,-1]
+y_test = test_data$W
+
+```
+
+We then create our predictor matrices, using model.matrix() with the 10 variables mentioned earlier in the subset selection section. 
+```{r}
+
+cv_ridge = cv.glmnet(x_train, y_train, alpha=0, nfolds=10)
+best_lambda_ridge = cv_ridge$lambda.min
+best_lambda_ridge
+
+```
+
+10-fold cross validation is then performed, where the training data is split into 10 parts and then trained on 9 of the folds while validated on one, and repeated for every fold, where we then find the average prediction error. Alpha = 0 means we are working with ridge regression and not lasso. Ridge is useful in this case as it shrinks certain coefficients and reduces variance in the model by handling multicollinearity. We then take the best lambda in the ridge regression by returning the lambda with the lowest cross validation prediction error. We can also do this using the 1se rule, which finds the simplest model within one standard error.  
+```{r}
+
+lambda_1se_ridge = cv_ridge$lambda.1se
+lambda_1se_ridge
+
+```
+
+Once we have the best lambda from ridge regression, we train our final model using the training data. This will produce coefficient estimates for each of the variables.
+```{r}
+
+ridge_model = glmnet(x_train, y_train, alpha=0, lambda=best_lambda_ridge)
+coef(ridge_model)
+
+```
+
+Wins are then predicted on the test data utilizing the ridge regression model from the training data. We can visualize the predicted vs actual wins from our regression in a scatter plot. 
+```{r}
+pred_ridge = predict(ridge_model, s=best_lambda_ridge, newx=x_test)
+
+
+plot(y_test, pred_ridge, xlab="Actual Wins", ylab="Predicted Wins", main="Ridge Regression: Actual vs Predicted", pch=19, col="blue")
+abline(0,1,col="red", lwd=2) 
+```
+
+The residual versus fitted values plot is used to show that there is no clear or systematic pattern in the residuals of the observations. Therefore, linearity is satisfied for the model and can be determined strong enough to use. 
+```{r}
+
+plot(pred_ridge,
+     y_test - pred_ridge,
+     xlab="Predicted Wins",
+     ylab="Residuals",
+     main="Residual Plot (Ridge Regression)",
+     pch=19)
+
+abline(h=0, col="green", lwd=2)
+
+```
+
+For further analysis, we can find further accuracy metrics to test the model, such as the correlation between actual and predicted wins, which comes out to a very strong .947. Additionally, we can also create a prediction results table which will show the true wins of the team vs the model-predicted wins, and the residual between the two. 
+```{r}
+
+cor(y_test, pred_ridge)
+
+results_ridge = data.frame(
+  Actual_Wins = y_test,
+  Predicted_Wins = as.numeric(pred_ridge),
+  Residuals = y_test - as.numeric(pred_ridge)
+)
+
+head(results_ridge)
+
+```
+
+**Finally, we'll utilize lasso regression to attempt to find the strongest model for predicting Major League Baseball team wins.**
+
+We'll split our team data into train data and test data, where 70% of the teams in the data set are selected as training observations, and remaining 30% will be used as test observations to evaluate the prediction accuracy of the fitted model.
+```{r}
+set.seed(1235)
+
+train_index1 = sample(1:nrow(baseball), size = 0.7 * nrow(baseball))
+train_data1 = baseball[train_index1, ]
+test_data1 = baseball[-train_index1, ]
+
+```
+
+We then create our predictor matrices, using model.matrix() with the 10 variables mentioned earlier in the subset selection section.
+```{r}
+x_train1 = model.matrix(W ~ League + Year + RS + RA + OBP + SLG + BA + G + OOBP + OSLG, data=train_data1)[,-1]
+y_train1 = train_data1$W
+
+x_test1 = model.matrix(W ~ League + Year + RS + RA + OBP + SLG + BA + G + OOBP + OSLG, data=test_data1)[,-1]
+y_test1 = test_data1$W
+```
+
+10-fold cross validation is then performed, where the training data is split into 10 parts and then trained on 9 of the folds while validated on one, and repeated for every fold, where we then find the average prediction error. Alpha = 1 means we are working with lasso regression this time. Lasso is useful in this case as it shrinks certain coefficients. It also sets some of them exactly to zero, which ridge does not do. It also performs automatic feature selection. We then take the best lambda in the lasso regression by returning the lambda with the lowest cross validation prediction error. We can also do this using the 1se rule, which finds the simplest model within one standard error.  
+```{r}
+cv_lasso = cv.glmnet(x_train1, y_train1, alpha=1, nfolds=10)
+
+best_lambda_lasso = cv_lasso$lambda.min
+lambda_1se_lasso = cv_lasso$lambda.1se
+
+best_lambda_lasso
+lambda_1se_lasso
+
+```
+
+Once we have the best lambda from lasso regression, we train our final model using the training data. This will produce coefficient estimates for each of the variables.
+```{r}
+
+lasso_model = glmnet(x_train1, y_train1, alpha=1, lambda=best_lambda_lasso)
+
+coef(lasso_model)
+
+```
+
+Wins are then predicted on the test data utilizing the lasso regression model from the training data. We can visualize the predicted vs actual wins from our regression in a scatter plot. 
+```{r}
+pred_lasso = predict(lasso_model, s=best_lambda_lasso, newx=x_test1)
+
+plot(y_test1, pred_lasso, xlab="Actual Wins", ylab="Predicted Wins", main="Lasso Regression: Actual vs Predicted", pch=19, col="purple")
+abline(0,1,col="red", lwd=2) 
+
+```
+
+The residual versus fitted values plot is used to show that there is no clear or systematic pattern in the residuals of the observations. Therefore, linearity is satisfied for the model and can be determined strong enough to use.
+```{r}
+
+plot(pred_lasso,
+     y_test1 - pred_lasso,
+     xlab="Predicted Wins",
+     ylab="Residuals",
+     main="Residual Plot (Lasso Regression)",
+     pch=19)
+
+abline(h=0, col="darkgreen", lwd=2)
+
+```
+
+For further analysis, we can find further accuracy metrics to test the model, such as the correlation between actual and predicted wins, which comes out to a very strong .934. Additionally, we can also create a prediction results table which will show the true wins of the team vs the model-predicted wins, and the residual between the two. 
+```{r}
+
+cor(y_test1, pred_lasso)
+
+results_lasso = data.frame(
+  Actual_Wins = y_test1,
+  Predicted_Wins = as.numeric(pred_lasso),
+  Residuals = y_test1 - as.numeric(pred_lasso)
+)
+
+head(results_lasso)
+
+```
+
+**Finally, we will look at key evaluation statistics between the ridge regression model and the lasso regression model in order to determine which is more optimal for predcting Major League Baseball wins**
+
+Across the board, the ridge model has slightly stronger evaluation metrics than the lasso model. Its RMSE - root mean squared error is slightly lower, meaning it has a lower average prediction error in MLB wins compared to the lasso model. The Mean Absolute Error is also slightly lower for the ridge model, which measures the average absolute prediction error of the model. Finally, it also returns a slightly stronger r-squared, meaning more of the variation in wins is explained by the ridge model than the lasso model. 
+```{r}
+rmse_ridge = sqrt(mean((y_test - pred_ridge)^2))
+rmse_lasso = sqrt(mean((y_test1 - pred_lasso)^2))
+
+rmse_ridge
+rmse_lasso
+
+
+mae_ridge = mean(abs(y_test - pred_ridge))
+mae_lasso = mean(abs(y_test1 - pred_lasso))
+
+mae_ridge
+mae_lasso
+
+ss_res = sum((y_test - pred_ridge)^2)
+ss_tot = sum((y_test - mean(y_test))^2)
+r2_ridge = 1 - ss_res/ss_tot
+r2_ridge
+
+ss_res1 = sum((y_test1 - pred_lasso)^2)
+ss_tot1 = sum((y_test1 - mean(y_test1))^2)
+r2_lasso = 1 - ss_res1/ss_tot1
+r2_lasso
+
+```
+
+**Based on all the evidence, we would choose the ridge model to predict Major League Baseball wins between the two. However, given the close similarities, either model is very much suitable for evaluation in this case.**
